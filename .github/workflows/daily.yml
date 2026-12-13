@@ -1,0 +1,30 @@
+name: daily-market-update
+on:
+  schedule:
+    # 07:30 JST on weekdays (22:30 UTC previous day). FRED lags a few
+    # business days, so exact timing does not matter much.
+    - cron: "30 22 * * 0-4"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch latest market values
+        run: python3 scripts/update_market.py
+      - name: Commit if changed
+        run: |
+          if git diff --quiet data/market.json; then
+            echo "no change"
+          else
+            git config user.name "yooidon-bot"
+            git config user.email "actions@github.com"
+            git add data/market.json
+            git commit -m "market update $(date -u +%F)"
+            git push
+          fi

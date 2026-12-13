@@ -1,0 +1,33 @@
+{
+  "nikkei225": {
+    "as_of": "2026-12-10",
+    "source": "FRED NIKKEI225",
+    "value": 59814.04
+  },
+  "sp500": {
+    "as_of": "2026-12-09",
+    "source": "FRED SP500",
+    "value": 7258.07
+  },
+  "topix": {
+    "as_of": null,
+    "source": "manual (no free official daily feed)",
+    "value": null
+  },
+  "updated_at": "2026-12-11",
+  "usdjpy": {
+    "as_of": "2026-12-04",
+    "source": "FRED DEXJPUS",
+    "value": 160.55
+  },
+  "nasdaq_composite": {
+    "value": null,
+    "as_of": null,
+    "source": "FRED NASDAQCOM (run scripts/update_market.py)"
+  },
+  "nasdaq100": {
+    "value": null,
+    "as_of": null,
+    "source": "manual / add source"
+  }
+}
