@@ -1,38 +1,38 @@
 :root {
-  --bg: #f1f5f9;
-  --surface: #ffffff;
-  --surface-muted: #f8fafc;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --text: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --accent: #1d4ed8;
-  --accent-soft: #eff6ff;
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-muted: #1e293b;
+  --border: #1f2937;
+  --border-strong: #334155;
+  --text: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --accent: #60a5fa;
+  --accent-soft: rgba(96, 165, 250, 0.14);
 
-  --stance-bull: #15803d;
-  --stance-bull-bar: #16a34a;
-  --stance-bull-bg: #dcfce7;
-  --stance-neutral: #475569;
-  --stance-neutral-bar: #64748b;
-  --stance-neutral-bg: #f1f5f9;
-  --stance-bear: #b91c1c;
-  --stance-bear-bar: #dc2626;
-  --stance-bear-bg: #fee2e2;
+  --stance-bull: #4ade80;
+  --stance-bull-bar: #22c55e;
+  --stance-bull-bg: rgba(34, 197, 94, 0.16);
+  --stance-neutral: #cbd5e1;
+  --stance-neutral-bar: #94a3b8;
+  --stance-neutral-bg: rgba(148, 163, 184, 0.16);
+  --stance-bear: #f87171;
+  --stance-bear-bar: #ef4444;
+  --stance-bear-bg: rgba(239, 68, 68, 0.16);
 
-  --lane-research: #1d4ed8;
-  --lane-research-bg: #eff6ff;
-  --lane-ceo: #b45309;
-  --lane-ceo-bg: #fef3c7;
-  --lane-analyst: #0f766e;
-  --lane-analyst-bg: #ccfbf1;
-  --lane-official: #4338ca;
-  --lane-official-bg: #e0e7ff;
-  --lane-other: #475569;
-  --lane-other-bg: #f1f5f9;
+  --lane-research: #93c5fd;
+  --lane-research-bg: rgba(59, 130, 246, 0.18);
+  --lane-ceo: #fbbf24;
+  --lane-ceo-bg: rgba(245, 158, 11, 0.18);
+  --lane-analyst: #5eead4;
+  --lane-analyst-bg: rgba(20, 184, 166, 0.18);
+  --lane-official: #a5b4fc;
+  --lane-official-bg: rgba(99, 102, 241, 0.18);
+  --lane-other: #cbd5e1;
+  --lane-other-bg: rgba(148, 163, 184, 0.16);
 
   --radius: 10px;
-  --shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.18);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
 }
 
 *, *::before, *::after {
@@ -129,8 +129,8 @@ html, body {
 }
 
 .tab.active {
-  background: var(--text);
-  color: #ffffff;
+  background: var(--accent);
+  color: #0b1120;
 }
 
 .topbar-right {
@@ -203,7 +203,7 @@ html, body {
   gap: 10px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
-  background: #fafcff;
+  background: #161f33;
   flex-wrap: wrap;
 }
 
@@ -345,7 +345,7 @@ html, body {
 }
 
 .svg-row-group:hover .svg-row-bg {
-  fill: #f1f5f9;
+  fill: rgba(148, 163, 184, 0.1);
 }
 
 .svg-row-group {
@@ -406,7 +406,7 @@ html, body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(2, 6, 23, 0.72);
   display: flex;
   justify-content: center;
   align-items: center;

@@ -27,9 +27,9 @@ const LANE_LABELS = {
 };
 
 const STANCE_COLORS = {
-  bull: { bar: "#16a34a", dot: "#15803d", fill: "rgba(22, 163, 74, 0.22)" },
-  neutral: { bar: "#64748b", dot: "#475569", fill: "rgba(100, 116, 139, 0.22)" },
-  bear: { bar: "#dc2626", dot: "#b91c1c", fill: "rgba(220, 38, 38, 0.22)" },
+  bull: { bar: "#22c55e", dot: "#4ade80", fill: "rgba(34, 197, 94, 0.24)" },
+  neutral: { bar: "#94a3b8", dot: "#cbd5e1", fill: "rgba(148, 163, 184, 0.22)" },
+  bear: { bar: "#ef4444", dot: "#f87171", fill: "rgba(239, 68, 68, 0.24)" },
 };
 
 const state = {
@@ -182,7 +182,7 @@ function renderChartPanel(ind) {
     .map((v) => {
       const x = xOf(v).toFixed(1);
       return `
-        <line x1="${x}" y1="${topMargin}" x2="${x}" y2="${H - bottomMargin}" stroke="#e2e8f0" stroke-width="1" />
+        <line x1="${x}" y1="${topMargin}" x2="${x}" y2="${H - bottomMargin}" stroke="#1f2937" stroke-width="1" />
         <text x="${x}" y="${H - 7}" text-anchor="middle" class="svg-axis-label">${formatNumber(v, meta.decimals)}</text>
       `;
     })
@@ -193,8 +193,8 @@ function renderChartPanel(ind) {
   if (median != null) {
     const mx = xOf(median).toFixed(1);
     medianLineSvg = `
-      <line x1="${mx}" y1="${topMargin - 4}" x2="${mx}" y2="${H - bottomMargin}" stroke="#64748b" stroke-width="1.8" stroke-dasharray="4 3" />
-      <text x="${mx}" y="14" text-anchor="middle" class="svg-ref-label" fill="#475569">中央値 ${formatNumber(median, meta.decimals)}</text>
+      <line x1="${mx}" y1="${topMargin - 4}" x2="${mx}" y2="${H - bottomMargin}" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="4 3" />
+      <text x="${mx}" y="14" text-anchor="middle" class="svg-ref-label" fill="#cbd5e1">中央値 ${formatNumber(median, meta.decimals)}</text>
     `;
   }
 
@@ -203,8 +203,8 @@ function renderChartPanel(ind) {
   if (latestVal != null) {
     const lx = xOf(latestVal).toFixed(1);
     latestLineSvg = `
-      <line x1="${lx}" y1="${topMargin - 4}" x2="${lx}" y2="${H - bottomMargin}" stroke="#1d4ed8" stroke-width="2.2" />
-      <text x="${lx}" y="14" text-anchor="middle" class="svg-ref-label" fill="#1d4ed8">現在値 ${formatNumber(latestVal, meta.decimals)}</text>
+      <line x1="${lx}" y1="${topMargin - 4}" x2="${lx}" y2="${H - bottomMargin}" stroke="#60a5fa" stroke-width="2.2" />
+      <text x="${lx}" y="14" text-anchor="middle" class="svg-ref-label" fill="#60a5fa">現在値 ${formatNumber(latestVal, meta.decimals)}</text>
     `;
   }
 
@@ -238,7 +238,7 @@ function renderChartPanel(ind) {
         shapeSvg = `
           <rect x="${xStart.toFixed(1)}" y="${(yMid - barH / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${colors.fill}" />
           <line x1="${xStart.toFixed(1)}" y1="${yMid.toFixed(1)}" x2="${(xStart + bw).toFixed(1)}" y2="${yMid.toFixed(1)}" stroke="${colors.bar}" stroke-width="2.5" />
-          <circle cx="${x.toFixed(1)}" cy="${yMid.toFixed(1)}" r="5.5" fill="${colors.dot}" stroke="#ffffff" stroke-width="1.5" />
+          <circle cx="${x.toFixed(1)}" cy="${yMid.toFixed(1)}" r="5.5" fill="${colors.dot}" stroke="#0f172a" stroke-width="1.5" />
           <text x="${(x + 9).toFixed(1)}" y="${(yMid + 4).toFixed(1)}" class="svg-val-text">${formatNumber(f.value, meta.decimals)}</text>
         `;
       } else {
