@@ -5,8 +5,8 @@ const INDICATOR_META = {
   usdjpy: { label: "ドル円", unit: "円", decimals: 1 },
   nasdaq_composite: { label: "ナスダック総合", unit: "pt", decimals: 0 },
   nasdaq100: { label: "ナスダック100", unit: "pt", decimals: 0 },
-  gdp_cy: { label: "実質GDP成長率（2027年暦年）", unit: "%", decimals: 2 },
-  gdp_fy: { label: "実質GDP成長率（2027年度）", unit: "%", decimals: 2 },
+  gdp_cy: { label: "実質GDP（2027年暦年）", unit: "%", decimals: 2 },
+  gdp_fy: { label: "実質GDP（2027年度）", unit: "%", decimals: 2 },
 };
 
 const VIEW_INDICATORS = {
@@ -15,7 +15,6 @@ const VIEW_INDICATORS = {
   usdjpy: ["usdjpy"],
   nasdaq: ["nasdaq_composite", "nasdaq100"],
   gdp: ["gdp_cy", "gdp_fy"],
-  all: ["topix", "sp500", "nikkei225", "usdjpy", "nasdaq_composite", "nasdaq100", "gdp_cy", "gdp_fy"],
 };
 
 const LANE_LABELS = {
@@ -27,13 +26,17 @@ const LANE_LABELS = {
   other: "その他",
 };
 
+const STANCE_COLORS = {
+  bull: { bar: "#16a34a", dot: "#15803d", fill: "rgba(22, 163, 74, 0.22)" },
+  neutral: { bar: "#64748b", dot: "#475569", fill: "rgba(100, 116, 139, 0.22)" },
+  bear: { bar: "#dc2626", dot: "#b91c1c", fill: "rgba(220, 38, 38, 0.22)" },
+};
+
 const state = {
   forecasts: [],
   market: {},
   view: "main",
   lane: "all",
-  sortBy: "value_desc",
-  query: "",
 };
 
 function normalizeLane(lane) {
@@ -87,19 +90,19 @@ function computeScore(f, latestVal) {
 function inferStance(f, medianVal, latestVal) {
   const q = (f.qualitative || "") + " " + (f.value_text || "");
   if (/強気|オーバーウェイト|魅力的|上昇|買い|強め/.test(q) && !/弱気|アンダーウェイト|引き下げ/.test(q)) {
-    return { key: "bull", label: "強気" };
+    return "bull";
   }
   if (/弱気|アンダーウェイト|慎重|下落|警戒|引き下げ/.test(q)) {
-    return { key: "bear", label: "慎重・弱気" };
+    return "bear";
   }
   const num = getNumericValue(f);
   const ref = latestVal ?? medianVal;
   if (num != null && ref != null && ref !== 0) {
     const diff = (num - ref) / Math.abs(ref);
-    if (diff >= 0.05) return { key: "bull", label: "強気寄り" };
-    if (diff <= -0.05) return { key: "bear", label: "慎重寄り" };
+    if (diff >= 0.05) return "bull";
+    if (diff <= -0.05) return "bear";
   }
-  return { key: "neutral", label: "中立" };
+  return "neutral";
 }
 
 function computeMedian(values) {
@@ -107,20 +110,6 @@ function computeMedian(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
-
-function getIndicatorScale(list, latestVal) {
-  const pts = [];
-  list.forEach((f) => {
-    if (f.value != null) pts.push(Number(f.value));
-    if (f.range_low != null) pts.push(Number(f.range_low));
-    if (f.range_high != null) pts.push(Number(f.range_high));
-  });
-  if (latestVal != null) pts.push(latestVal);
-  if (!pts.length) return { min: 0, max: 1, span: 1 };
-  const min = Math.min(...pts);
-  const max = Math.max(...pts);
-  return { min, max, span: max - min || 1 };
 }
 
 function escapeHtml(str) {
@@ -131,267 +120,204 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function renderSummaryCard(ind) {
+function shortName(name, maxLen = 12) {
+  const s = String(name || "");
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + "…" : s;
+}
+
+function renderChartPanel(ind) {
   const meta = INDICATOR_META[ind] || { label: ind, unit: "", decimals: 0 };
-  const list = state.forecasts.filter((f) => f.indicator === ind);
+  const allList = state.forecasts.filter((f) => f.indicator === ind);
+  const list = allList.filter((f) => state.lane === "all" || normalizeLane(f.lane) === state.lane);
+
   const latestObj = state.market?.[ind];
   const latestVal = latestObj?.value != null ? Number(latestObj.value) : null;
 
-  const numericItems = list
-    .map((f) => ({ f, num: getNumericValue(f) }))
-    .filter((x) => x.num != null);
-  const nums = numericItems.map((x) => x.num);
+  const nums = list.map(getNumericValue).filter((v) => v != null);
   const median = computeMedian(nums);
   const minVal = nums.length ? Math.min(...nums) : null;
   const maxVal = nums.length ? Math.max(...nums) : null;
-  const scale = getIndicatorScale(list, latestVal);
 
-  // 重なるドットを縦方向に少しずらす（スタック配置）
-  const bucketCounts = new Map();
-  const dotsHtml = numericItems
-    .map(({ f, num }) => {
-      const pct = ((num - scale.min) / scale.span) * 100;
-      const bucket = Math.round(pct / 3);
-      const count = bucketCounts.get(bucket) || 0;
-      bucketCounts.set(bucket, count + 1);
-      const offsetY = count === 0 ? 0 : (count % 2 === 1 ? -1 : 1) * Math.ceil(count / 2) * 8;
-      const topPx = Math.max(8, Math.min(36, 24 + offsetY));
-
-      const stance = inferStance(f, median, latestVal);
-      const title = `${f.institution}: ${formatForecastValue(f)}（${f.target}）`;
-      return `<button type="button" class="dist-dot stance-${stance.key}" style="left:${pct.toFixed(2)}%;top:${topPx}px" data-space-id="${f.space_id}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"></button>`;
-    })
-    .join("");
-
-  let latestLineHtml = "";
-  if (latestVal != null) {
-    const latestPct = ((latestVal - scale.min) / scale.span) * 100;
-    latestLineHtml = `<div class="dist-latest-line" style="left:${latestPct.toFixed(2)}%"><span class="dist-latest-tag">現在値</span></div>`;
-  }
-
-  let medianLineHtml = "";
-  if (median != null) {
-    const medPct = ((median - scale.min) / scale.span) * 100;
-    medianLineHtml = `<div class="dist-median-line" style="left:${medPct.toFixed(2)}%" title="中央値: ${formatNumber(median, meta.decimals)}"></div>`;
-  }
-
-  let medianDiffHtml = "";
-  if (median != null && latestVal != null) {
-    const diff = ((median - latestVal) / latestVal) * 100;
-    const sign = diff > 0 ? "+" : "";
-    medianDiffHtml = `中央値まで ${sign}${diff.toFixed(1)}%`;
-  }
-
-  return `
-    <article class="summary-card">
-      <div class="summary-top">
-        <h2 class="summary-title">${escapeHtml(meta.label)}</h2>
-        <span class="summary-count">予想 ${list.length}件（数値 ${numericItems.length}件）</span>
-      </div>
-      <div class="summary-kpi-grid">
-        <div class="kpi-box kpi-primary">
-          <span class="kpi-label">予想中央値</span>
-          <div class="kpi-value">${formatNumber(median, meta.decimals)}<span class="kpi-unit">${escapeHtml(meta.unit)}</span></div>
-          ${medianDiffHtml ? `<span class="kpi-note">${escapeHtml(medianDiffHtml)}</span>` : ""}
-        </div>
-        <div class="kpi-box">
-          <span class="kpi-label">最小 〜 最大</span>
-          <div class="kpi-sub-val">${minVal != null ? `${formatNumber(minVal, meta.decimals)} 〜 ${formatNumber(maxVal, meta.decimals)}` : "—"}</div>
-          <span class="kpi-note">${escapeHtml(meta.unit)}</span>
-        </div>
-        <div class="kpi-box">
-          <span class="kpi-label">最新市場値</span>
-          <div class="kpi-sub-val">${latestVal != null ? `${formatNumber(latestVal, meta.decimals)} ${escapeHtml(meta.unit)}` : "未取得"}</div>
-          <span class="kpi-note">${latestVal != null ? `${escapeHtml(latestObj.as_of)}` : "手動更新枠"}</span>
-        </div>
-      </div>
-      ${
-        numericItems.length
-          ? `
-        <div class="dist-wrap">
-          <div class="dist-header">
-            <span>予想分布（破線=中央値 / 青線=現在値）</span>
-            <div class="dist-legend">
-              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bull-bar)"></i>強気</span>
-              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-neutral-bar)"></i>中立</span>
-              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bear-bar)"></i>慎重</span>
-            </div>
-          </div>
-          <div class="dist-track">
-            <div class="dist-axis"></div>
-            ${medianLineHtml}
-            ${latestLineHtml}
-            ${dotsHtml}
-          </div>
-          <div class="dist-scale">
-            <span>${formatNumber(scale.min, meta.decimals)}${escapeHtml(meta.unit)}</span>
-            <span>${formatNumber(scale.max, meta.decimals)}${escapeHtml(meta.unit)}</span>
-          </div>
-        </div>`
-          : ""
-      }
-    </article>
-  `;
-}
-
-function renderIndicatorList(ind) {
-  const meta = INDICATOR_META[ind] || { label: ind, unit: "", decimals: 0 };
-  const latestObj = state.market?.[ind];
-  const latestVal = latestObj?.value != null ? Number(latestObj.value) : null;
-
-  const allIndList = state.forecasts.filter((f) => f.indicator === ind);
-  const median = computeMedian(allIndList.map(getNumericValue).filter((v) => v != null));
-  const scale = getIndicatorScale(allIndList, latestVal);
-
-  // 暫定順位を計算
-  const scoredAll = allIndList
-    .map((f) => ({ f, score: computeScore(f, latestVal) }))
-    .filter((x) => x.score != null)
-    .sort((a, b) => a.score.absError - b.score.absError || a.score.widthPct - b.score.widthPct);
-  const rankMap = new Map();
-  scoredAll.forEach((x, idx) => rankMap.set(x.f.space_id, idx + 1));
-
-  // フィルタ適用
-  const q = state.query.trim().toLowerCase();
-  let filtered = allIndList.filter((f) => {
-    if (state.lane !== "all" && normalizeLane(f.lane) !== state.lane) return false;
-    if (q) {
-      const hay = [f.institution, f.presenter, f.target, f.qualitative, f.logic, f.notes]
-        .join(" ")
-        .toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-
-  // ソート適用
-  filtered.sort((a, b) => {
+  // ソート：予想値が高い順、数値なしは末尾
+  const sorted = [...list].sort((a, b) => {
     const va = getNumericValue(a);
     const vb = getNumericValue(b);
-    if (state.sortBy === "value_desc") {
-      if (va == null && vb == null) return 0;
-      if (va == null) return 1;
-      if (vb == null) return -1;
-      return vb - va;
-    }
-    if (state.sortBy === "value_asc") {
-      if (va == null && vb == null) return 0;
-      if (va == null) return 1;
-      if (vb == null) return -1;
-      return va - vb;
-    }
-    if (state.sortBy === "error_asc") {
-      const ra = rankMap.get(a.space_id) ?? 9999;
-      const rb = rankMap.get(b.space_id) ?? 9999;
-      return ra - rb;
-    }
-    if (state.sortBy === "published_desc") {
-      return (b.published || "").localeCompare(a.published || "");
-    }
-    return (a.institution || "").localeCompare(b.institution || "", "ja");
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return vb - va;
   });
 
-  const latestPct = latestVal != null ? ((latestVal - scale.min) / scale.span) * 100 : null;
-  const medianPct = median != null ? ((median - scale.min) / scale.span) * 100 : null;
+  // スケール範囲（余白込み）
+  const scalePts = [];
+  sorted.forEach((f) => {
+    if (f.value != null) scalePts.push(Number(f.value));
+    if (f.range_low != null) scalePts.push(Number(f.range_low));
+    if (f.range_high != null) scalePts.push(Number(f.range_high));
+  });
+  if (latestVal != null) scalePts.push(latestVal);
+  const rawMin = scalePts.length ? Math.min(...scalePts) : 0;
+  const rawMax = scalePts.length ? Math.max(...scalePts) : 1;
+  const pad = (rawMax - rawMin || 1) * 0.08;
+  const sMin = rawMin - pad;
+  const sMax = rawMax + pad;
+  const sSpan = sMax - sMin || 1;
 
-  const rowsHtml = filtered
-    .map((f) => {
-      const laneKey = normalizeLane(f.lane);
-      const laneLabel = LANE_LABELS[laneKey] || laneKey;
-      const stance = inferStance(f, median, latestVal);
-      const score = computeScore(f, latestVal);
-      const rank = rankMap.get(f.space_id);
+  // SVG 座標系（viewBox を固定比率で大きく描き、パネルいっぱいにフィット）
+  const W = 720;
+  const topMargin = 26;
+  const bottomMargin = 24;
+  const leftMargin = 158;
+  const rightMargin = 86;
+  const plotW = W - leftMargin - rightMargin;
+  const rowCount = Math.max(sorted.length, 1);
+  const rowH = Math.max(22, Math.min(38, Math.floor(480 / rowCount)));
+  const H = topMargin + rowCount * rowH + bottomMargin;
 
-      let errBadge = `<span class="row-err-badge err-none">採点待ち</span>`;
-      if (score) {
-        if (score.isRange && score.inRange) {
-          errBadge = `<span class="row-err-badge err-in">レンジ内 (幅${score.widthPct.toFixed(1)}%)</span>`;
-        } else {
-          const sign = score.errorPct > 0 ? "+" : "";
-          const cls = score.errorPct >= 0 ? "err-pos" : "err-neg";
-          errBadge = `<span class="row-err-badge ${cls}">現在値比 ${sign}${score.errorPct.toFixed(1)}%</span>`;
-        }
-      }
+  const xOf = (val) => leftMargin + ((val - sMin) / sSpan) * plotW;
 
-      // 横バーの計算
-      let barHtml = "";
-      if (f.range_low != null && f.range_high != null) {
-        const left = ((Number(f.range_low) - scale.min) / scale.span) * 100;
-        const width = Math.max(2, ((Number(f.range_high) - Number(f.range_low)) / scale.span) * 100);
-        barHtml = `
-          <div class="bar-track">
-            ${medianPct != null ? `<div class="bar-marker-median" style="left:${medianPct.toFixed(2)}%"></div>` : ""}
-            ${latestPct != null ? `<div class="bar-marker-latest" style="left:${latestPct.toFixed(2)}%"></div>` : ""}
-            <div class="bar-fill stance-${stance.key}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></div>
-          </div>`;
-      } else if (f.value != null) {
-        const pct = ((Number(f.value) - scale.min) / scale.span) * 100;
-        const startPct = latestPct != null ? Math.min(latestPct, pct) : 0;
-        const widthPct = latestPct != null ? Math.abs(pct - latestPct) : pct;
-        barHtml = `
-          <div class="bar-track">
-            ${medianPct != null ? `<div class="bar-marker-median" style="left:${medianPct.toFixed(2)}%"></div>` : ""}
-            ${latestPct != null ? `<div class="bar-marker-latest" style="left:${latestPct.toFixed(2)}%"></div>` : ""}
-            <div class="bar-fill stance-${stance.key}" style="left:${startPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%"></div>
-            <div class="bar-point stance-${stance.key}" style="left:${pct.toFixed(2)}%"></div>
-          </div>`;
-      }
-
-      const summaryText = f.qualitative || f.logic || "";
-
+  // グリッド線（4本）
+  const gridTicks = [0, 0.33, 0.67, 1].map((t) => sMin + sSpan * t);
+  const gridHtml = gridTicks
+    .map((v) => {
+      const x = xOf(v).toFixed(1);
       return `
-        <article class="forecast-row" data-space-id="${f.space_id}" tabindex="0" role="button">
-          <div class="row-top">
-            <div class="row-inst-wrap">
-              <div class="row-inst-line">
-                ${rank ? `<span class="rank-pill ${rank <= 3 ? "rank-top" : ""}">${rank}位</span>` : ""}
-                <span class="inst-name">${escapeHtml(f.institution)}</span>
-                <span class="badge badge-lane-${laneKey}">${escapeHtml(laneLabel)}</span>
-                <span class="badge badge-stance-${stance.key}">${escapeHtml(stance.label)}</span>
-              </div>
-              <div class="row-sub-meta">
-                <span>対象: ${escapeHtml(f.target || "—")}</span>
-                ${f.presenter ? `<span>${escapeHtml(f.presenter)}</span>` : ""}
-                ${f.published ? `<span>発表: ${escapeHtml(f.published)}</span>` : ""}
-              </div>
-            </div>
-            <div class="row-val-wrap">
-              <div class="row-val-main">${escapeHtml(formatForecastValue(f))}</div>
-              ${errBadge}
-            </div>
-          </div>
-          ${barHtml}
-          ${summaryText ? `<p class="row-quote">${escapeHtml(summaryText)}</p>` : ""}
-        </article>
+        <line x1="${x}" y1="${topMargin}" x2="${x}" y2="${H - bottomMargin}" stroke="#e2e8f0" stroke-width="1" />
+        <text x="${x}" y="${H - 7}" text-anchor="middle" class="svg-axis-label">${formatNumber(v, meta.decimals)}</text>
       `;
     })
     .join("");
 
-  return `
-    <section class="indicator-section">
-      <div class="indicator-section-header">
-        <h2>${escapeHtml(meta.label)}（${filtered.length} / ${allIndList.length}件）</h2>
-        <span class="indicator-section-meta">
-          ${latestVal != null ? `最新値: ${formatNumber(latestVal, meta.decimals)} ${escapeHtml(meta.unit)}（${escapeHtml(latestObj.as_of)}）` : "最新値なし（採点待ち）"}
-        </span>
-      </div>
-      ${
-        filtered.length
-          ? `<div class="forecast-list">${rowsHtml}</div>`
-          : `<div class="empty-state">条件に一致する予想はありません。</div>`
+  // 中央値ライン
+  let medianLineSvg = "";
+  if (median != null) {
+    const mx = xOf(median).toFixed(1);
+    medianLineSvg = `
+      <line x1="${mx}" y1="${topMargin - 4}" x2="${mx}" y2="${H - bottomMargin}" stroke="#64748b" stroke-width="1.8" stroke-dasharray="4 3" />
+      <text x="${mx}" y="14" text-anchor="middle" class="svg-ref-label" fill="#475569">中央値 ${formatNumber(median, meta.decimals)}</text>
+    `;
+  }
+
+  // 現在値ライン
+  let latestLineSvg = "";
+  if (latestVal != null) {
+    const lx = xOf(latestVal).toFixed(1);
+    latestLineSvg = `
+      <line x1="${lx}" y1="${topMargin - 4}" x2="${lx}" y2="${H - bottomMargin}" stroke="#1d4ed8" stroke-width="2.2" />
+      <text x="${lx}" y="14" text-anchor="middle" class="svg-ref-label" fill="#1d4ed8">現在値 ${formatNumber(latestVal, meta.decimals)}</text>
+    `;
+  }
+
+  // 各機関の行（バー＋ドット＋ラベル）
+  const baseX = latestVal != null ? xOf(latestVal) : leftMargin;
+  const rowsSvg = sorted
+    .map((f, idx) => {
+      const yTop = topMargin + idx * rowH;
+      const yMid = yTop + rowH / 2;
+      const stance = inferStance(f, median, latestVal);
+      const colors = STANCE_COLORS[stance];
+      const isCeo = normalizeLane(f.lane) === "ceo";
+
+      let shapeSvg = "";
+      if (f.range_low != null && f.range_high != null) {
+        const x1 = xOf(Number(f.range_low));
+        const x2 = xOf(Number(f.range_high));
+        const bw = Math.max(4, x2 - x1);
+        const barH = Math.min(12, rowH * 0.45);
+        shapeSvg = `
+          <rect x="${x1.toFixed(1)}" y="${(yMid - barH / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="4" fill="${colors.fill}" stroke="${colors.bar}" stroke-width="1.5" />
+          <circle cx="${x1.toFixed(1)}" cy="${yMid.toFixed(1)}" r="4" fill="${colors.dot}" />
+          <circle cx="${x2.toFixed(1)}" cy="${yMid.toFixed(1)}" r="4" fill="${colors.dot}" />
+          <text x="${(x2 + 8).toFixed(1)}" y="${(yMid + 4).toFixed(1)}" class="svg-val-text">${formatNumber(f.range_low, meta.decimals)}〜${formatNumber(f.range_high, meta.decimals)}</text>
+        `;
+      } else if (f.value != null) {
+        const x = xOf(Number(f.value));
+        const xStart = Math.min(baseX, x);
+        const bw = Math.max(2, Math.abs(x - baseX));
+        const barH = Math.min(10, rowH * 0.36);
+        shapeSvg = `
+          <rect x="${xStart.toFixed(1)}" y="${(yMid - barH / 2).toFixed(1)}" width="${bw.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${colors.fill}" />
+          <line x1="${xStart.toFixed(1)}" y1="${yMid.toFixed(1)}" x2="${(xStart + bw).toFixed(1)}" y2="${yMid.toFixed(1)}" stroke="${colors.bar}" stroke-width="2.5" />
+          <circle cx="${x.toFixed(1)}" cy="${yMid.toFixed(1)}" r="5.5" fill="${colors.dot}" stroke="#ffffff" stroke-width="1.5" />
+          <text x="${(x + 9).toFixed(1)}" y="${(yMid + 4).toFixed(1)}" class="svg-val-text">${formatNumber(f.value, meta.decimals)}</text>
+        `;
+      } else {
+        shapeSvg = `
+          <text x="${leftMargin + 6}" y="${(yMid + 4).toFixed(1)}" class="svg-val-muted">${escapeHtml(shortName(f.value_text || f.qualitative || "目標値なし", 28))}</text>
+        `;
       }
+
+      return `
+        <g class="svg-row-group" data-space-id="${f.space_id}">
+          <rect x="0" y="${yTop}" width="${W}" height="${rowH}" rx="4" class="svg-row-bg" />
+          <text x="${leftMargin - 10}" y="${(yMid + 4).toFixed(1)}" text-anchor="end" class="svg-inst-text">
+            ${isCeo ? `<tspan class="svg-lane-ceo">[CEO] </tspan>` : ""}${escapeHtml(shortName(f.institution, isCeo ? 9 : 12))}
+          </text>
+          ${shapeSvg}
+        </g>
+      `;
+    })
+    .join("");
+
+  let diffPill = "";
+  if (median != null && latestVal != null) {
+    const diff = ((median - latestVal) / latestVal) * 100;
+    const sign = diff > 0 ? "+" : "";
+    diffPill = `<span class="kpi-diff-pill ${diff < 0 ? "neg" : ""}">${sign}${diff.toFixed(1)}%</span>`;
+  }
+
+  return `
+    <section class="chart-panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <h2 class="panel-title">${escapeHtml(meta.label)}</h2>
+          <span class="panel-count">${list.length}件</span>
+        </div>
+        <div class="panel-kpis">
+          <div class="kpi-inline">
+            <span class="kpi-inline-label">中央値</span>
+            <span class="kpi-inline-val">${formatNumber(median, meta.decimals)}<small style="font-size:0.72em;margin-left:2px">${escapeHtml(meta.unit)}</small></span>
+            ${diffPill}
+          </div>
+          <div class="kpi-inline">
+            <span class="kpi-inline-label">幅</span>
+            <span class="kpi-inline-sub">${minVal != null ? `${formatNumber(minVal, meta.decimals)}〜${formatNumber(maxVal, meta.decimals)}` : "—"}</span>
+          </div>
+          <div class="kpi-inline">
+            <span class="kpi-inline-label">現在値</span>
+            <span class="kpi-inline-sub">${latestVal != null ? formatNumber(latestVal, meta.decimals) : "未取得"}</span>
+          </div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="chart-legend-bar">
+          <span>各機関をクリックで詳細（前提・論理・出典）</span>
+          <div class="legend-items">
+            <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bull-bar)"></i>強気</span>
+            <span class="legend-item"><i class="legend-dot" style="background:var(--stance-neutral-bar)"></i>中立</span>
+            <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bear-bar)"></i>慎重</span>
+            <span class="legend-item"><i class="legend-line-median"></i>中央値</span>
+            <span class="legend-item"><i class="legend-line-latest"></i>現在値</span>
+          </div>
+        </div>
+        <div class="chart-svg-wrap">
+          <svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+            ${gridHtml}
+            ${medianLineSvg}
+            ${latestLineSvg}
+            ${rowsSvg}
+          </svg>
+        </div>
+      </div>
     </section>
   `;
 }
 
 function render() {
   const inds = VIEW_INDICATORS[state.view] || VIEW_INDICATORS.main;
-  const summaryEl = document.getElementById("summary-panels");
-  summaryEl.className = inds.length === 1 ? "summary-grid single" : "summary-grid";
-  summaryEl.innerHTML = inds.map(renderSummaryCard).join("");
-
-  const tablesEl = document.getElementById("tables-container");
-  tablesEl.innerHTML = inds.map(renderIndicatorList).join("");
+  const stage = document.getElementById("chart-stage");
+  stage.className = inds.length === 1 ? "stage single" : "stage";
+  stage.innerHTML = inds.map(renderChartPanel).join("");
 }
 
 function openModal(spaceId) {
@@ -466,8 +392,9 @@ function openModal(spaceId) {
   document.getElementById("detail-modal").hidden = false;
 }
 
-function closeModal() {
+function closeModals() {
   document.getElementById("detail-modal").hidden = true;
+  document.getElementById("rules-modal").hidden = true;
 }
 
 function bindEvents() {
@@ -485,35 +412,28 @@ function bindEvents() {
     render();
   });
 
-  document.getElementById("sort-by").addEventListener("change", (e) => {
-    state.sortBy = e.target.value;
-    render();
-  });
-
-  document.getElementById("search-input").addEventListener("input", (e) => {
-    state.query = e.target.value;
-    render();
+  document.getElementById("btn-rules").addEventListener("click", () => {
+    document.getElementById("rules-modal").hidden = false;
   });
 
   document.addEventListener("click", (e) => {
-    const dot = e.target.closest(".dist-dot");
-    if (dot) {
-      openModal(dot.dataset.spaceId);
-      return;
-    }
-    const row = e.target.closest(".forecast-row[data-space-id]");
+    const row = e.target.closest(".svg-row-group[data-space-id]");
     if (row) {
       openModal(row.dataset.spaceId);
       return;
     }
   });
 
-  document.getElementById("modal-close").addEventListener("click", closeModal);
+  document.getElementById("modal-close").addEventListener("click", closeModals);
+  document.getElementById("rules-close").addEventListener("click", closeModals);
   document.getElementById("detail-modal").addEventListener("click", (e) => {
-    if (e.target.id === "detail-modal") closeModal();
+    if (e.target.id === "detail-modal") closeModals();
+  });
+  document.getElementById("rules-modal").addEventListener("click", (e) => {
+    if (e.target.id === "rules-modal") closeModals();
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeModal();
+    if (e.key === "Escape") closeModals();
   });
 }
 
@@ -526,14 +446,14 @@ async function init() {
     state.forecasts = forecastsRes.ok ? await forecastsRes.json() : [];
     state.market = marketRes.ok ? await marketRes.json() : {};
 
-    document.getElementById("meta-count").textContent = `登録予想: ${state.forecasts.length}件`;
-    document.getElementById("meta-updated").textContent = `市場データ更新: ${state.market.updated_at || "—"}`;
+    document.getElementById("meta-badge").textContent = `${state.forecasts.length}件`;
+    document.getElementById("rules-updated").textContent = `市場データ更新: ${state.market.updated_at || "—"}`;
 
     bindEvents();
     render();
   } catch (err) {
-    document.getElementById("tables-container").innerHTML =
-      `<div class="empty-state">データの読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
+    document.getElementById("chart-stage").innerHTML =
+      `<div style="padding:24px;color:#b91c1c">データの読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
   }
 }
 

@@ -7,100 +7,37 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <div>
+  <div class="app-shell">
+    <!-- 1行コンパクトヘッダー -->
+    <header class="topbar">
+      <div class="topbar-left">
         <h1>アナリスト予想ヨーイドン</h1>
-        <p class="header-desc">
-          投資銀行・銀行系研究所の2027年見通しと、チーフアナリスト／CEO等のパブリックコメントを記録し、2027年末の公式終値で採点する閲覧専用サイトです。
-        </p>
+        <span class="topbar-meta" id="meta-badge">93件</span>
       </div>
-      <div class="header-meta" id="header-meta">
-        <span class="meta-item" id="meta-count">登録予想: —件</span>
-        <span class="meta-item" id="meta-updated">市場データ更新: —</span>
+
+      <nav class="tabs" aria-label="指標の切り替え" id="indicator-tabs">
+        <button class="tab active" data-view="main" type="button">TOPIX・S&amp;P 500</button>
+        <button class="tab" data-view="nikkei225" type="button">日経平均</button>
+        <button class="tab" data-view="usdjpy" type="button">ドル円</button>
+        <button class="tab" data-view="nasdaq" type="button">ナスダック</button>
+        <button class="tab" data-view="gdp" type="button">実質GDP</button>
+      </nav>
+
+      <div class="topbar-right">
+        <select id="filter-lane" class="compact-select" aria-label="レーン絞り込み">
+          <option value="all">全レーン</option>
+          <option value="research">リサーチ公式</option>
+          <option value="ceo">CEO</option>
+          <option value="analyst">アナリスト</option>
+          <option value="official">公的・公式</option>
+        </select>
+        <button id="btn-rules" class="ghost-btn" type="button">採点ルール</button>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <main class="container">
-    <!-- タブナビゲーション -->
-    <nav class="tabs" aria-label="指標の切り替え" id="indicator-tabs">
-      <button class="tab active" data-view="main" type="button">TOPIX・S&amp;P 500</button>
-      <button class="tab" data-view="nikkei225" type="button">日経平均</button>
-      <button class="tab" data-view="usdjpy" type="button">ドル円</button>
-      <button class="tab" data-view="nasdaq" type="button">ナスダック</button>
-      <button class="tab" data-view="gdp" type="button">実質GDP（暦年・年度）</button>
-      <button class="tab" data-view="all" type="button">全指標一覧</button>
-    </nav>
-
-    <!-- サマリーパネル群（1画面で見渡せる分布パネル） -->
-    <section id="summary-panels" class="summary-grid" aria-label="指標サマリー"></section>
-
-    <!-- 絞り込み・並び替えバー -->
-    <section class="controls-bar" aria-label="絞り込みと並び替え">
-      <div class="controls-left">
-        <label class="control-label">
-          <span>レーン</span>
-          <select id="filter-lane">
-            <option value="all">すべて</option>
-            <option value="research">リサーチ公式</option>
-            <option value="ceo">CEOコメント</option>
-            <option value="analyst">アナリスト個人</option>
-            <option value="official">公的機関・公式</option>
-            <option value="other">その他</option>
-          </select>
-        </label>
-        <label class="control-label">
-          <span>並び順</span>
-          <select id="sort-by">
-            <option value="value_desc">予想値が高い順</option>
-            <option value="value_asc">予想値が低い順</option>
-            <option value="error_asc">最新値に近い順（暫定）</option>
-            <option value="published_desc">発表日が新しい順</option>
-            <option value="institution_asc">機関名順</option>
-          </select>
-        </label>
-      </div>
-      <div class="controls-right">
-        <input id="search-input" type="search" placeholder="機関名・担当者・内容で絞り込み" aria-label="機関名・担当者・内容で絞り込み">
-      </div>
-    </section>
-
-    <!-- 予想一覧テーブルセクション -->
-    <section id="tables-container" class="tables-container" aria-label="予想一覧"></section>
-
-    <!-- 採点ルール・運用方針 -->
-    <section class="rules-section" aria-label="採点ルールと運用方針">
-      <h2>採点ルールとデータの扱い（事前固定）</h2>
-      <div class="rules-grid">
-        <div class="rule-box">
-          <h3>採点基準</h3>
-          <ul>
-            <li><strong>点予想</strong>：誤差率 = (予想値 − 実績値) / 実績値。絶対値が小さいほど上位。</li>
-            <li><strong>レンジ予想</strong>：実績値がレンジ内かどうかを優先し、レンジ内の場合は幅の狭さ（(上限 − 下限) / 実績値）で比較。</li>
-            <li><strong>シナリオ予想</strong>：メインシナリオのみを採点対象とする。</li>
-            <li><strong>改定</strong>：初回予想と最新予想の両方を残し、両方とも採点する。</li>
-          </ul>
-        </div>
-        <div class="rule-box">
-          <h3>経過表示と最終確定</h3>
-          <ul>
-            <li>対象日までの順位・乖離は最新市場値に対する<strong>暫定（経過）表示</strong>です。</li>
-            <li>2027年末の公式終値を <code>data/actuals.json</code> に投入して最終採点を確定します。</li>
-            <li>S&amp;P 500・ドル円・日経平均・ナスダック総合は FRED から平日朝に自動取得。TOPIX・ナスダック100は手動更新枠です。</li>
-            <li>同一機関でも「リサーチ公式」と「CEOパブリックコメント」は別レーンで記録しています。</li>
-          </ul>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <p>予想の数字・要旨・出典リンクのみを掲載しています（レポート本文・有料記事本文の転載は行っていません）。</p>
-      <p>新規登録は受け付けていません（閲覧専用）。</p>
-    </div>
-  </footer>
+    <!-- メイン：1画面いっぱいの大型グラフ領域 -->
+    <main class="stage" id="chart-stage" aria-label="予想分布グラフ"></main>
+  </div>
 
   <!-- 詳細モーダル -->
   <div id="detail-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -114,6 +51,40 @@
         <button id="modal-close" class="modal-close" type="button" aria-label="閉じる">✕</button>
       </div>
       <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- 採点ルールモーダル -->
+  <div id="rules-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <div>
+          <h2 id="rules-title">採点ルールとデータの扱い（事前固定）</h2>
+          <p class="modal-presenter" id="rules-updated">市場データ更新: —</p>
+        </div>
+        <button id="rules-close" class="modal-close" type="button" aria-label="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-block">
+          <h3>採点基準</h3>
+          <ul class="rules-list">
+            <li><strong>点予想</strong>：誤差率 = (予想値 − 実績値) / 実績値。絶対値が小さいほど上位。</li>
+            <li><strong>レンジ予想</strong>：実績値がレンジ内かどうかを優先し、レンジ内の場合は幅の狭さ（(上限 − 下限) / 実績値）で比較。</li>
+            <li><strong>シナリオ予想</strong>：メインシナリオのみを採点対象とする。</li>
+            <li><strong>改定</strong>：初回予想と最新予想の両方を残し、両方とも採点する。</li>
+          </ul>
+        </div>
+        <div class="detail-block">
+          <h3>経過表示と最終確定</h3>
+          <ul class="rules-list">
+            <li>対象日までの順位・乖離は最新市場値に対する<strong>暫定（経過）表示</strong>です。</li>
+            <li>2027年末の公式終値を <code>data/actuals.json</code> に投入して最終採点を確定します。</li>
+            <li>S&amp;P 500・ドル円・日経平均・ナスダック総合は FRED から平日朝に自動取得。TOPIX・ナスダック100は手動更新枠です。</li>
+            <li>同一機関でも「リサーチ公式」と「CEOパブリックコメント」は別レーンで記録しています。</li>
+            <li>予想の数字・要旨・出典リンクのみを掲載（レポート本文の転載なし・閲覧専用）。</li>
+          </ul>
+        </div>
+      </div>
     </div>
   </div>
 
