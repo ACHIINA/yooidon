@@ -109,6 +109,20 @@ function computeMedian(values) {
   return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 }
 
+function getIndicatorScale(list, latestVal) {
+  const pts = [];
+  list.forEach((f) => {
+    if (f.value != null) pts.push(Number(f.value));
+    if (f.range_low != null) pts.push(Number(f.range_low));
+    if (f.range_high != null) pts.push(Number(f.range_high));
+  });
+  if (latestVal != null) pts.push(latestVal);
+  if (!pts.length) return { min: 0, max: 1, span: 1 };
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  return { min, max, span: max - min || 1 };
+}
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -130,34 +144,42 @@ function renderSummaryCard(ind) {
   const median = computeMedian(nums);
   const minVal = nums.length ? Math.min(...nums) : null;
   const maxVal = nums.length ? Math.max(...nums) : null;
+  const scale = getIndicatorScale(list, latestVal);
 
-  // 分布ドットのスケール範囲（最新値も含める）
-  const scalePoints = [...nums];
-  if (latestVal != null) scalePoints.push(latestVal);
-  const scaleMin = scalePoints.length ? Math.min(...scalePoints) : 0;
-  const scaleMax = scalePoints.length ? Math.max(...scalePoints) : 1;
-  const span = scaleMax - scaleMin || 1;
-
+  // 重なるドットを縦方向に少しずらす（スタック配置）
+  const bucketCounts = new Map();
   const dotsHtml = numericItems
     .map(({ f, num }) => {
-      const pct = ((num - scaleMin) / span) * 100;
+      const pct = ((num - scale.min) / scale.span) * 100;
+      const bucket = Math.round(pct / 3);
+      const count = bucketCounts.get(bucket) || 0;
+      bucketCounts.set(bucket, count + 1);
+      const offsetY = count === 0 ? 0 : (count % 2 === 1 ? -1 : 1) * Math.ceil(count / 2) * 8;
+      const topPx = Math.max(8, Math.min(36, 24 + offsetY));
+
       const stance = inferStance(f, median, latestVal);
       const title = `${f.institution}: ${formatForecastValue(f)}（${f.target}）`;
-      return `<button type="button" class="dist-dot stance-${stance.key}" style="left:${pct.toFixed(2)}%" data-space-id="${f.space_id}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"></button>`;
+      return `<button type="button" class="dist-dot stance-${stance.key}" style="left:${pct.toFixed(2)}%;top:${topPx}px" data-space-id="${f.space_id}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}"></button>`;
     })
     .join("");
 
   let latestLineHtml = "";
-  if (latestVal != null && scalePoints.length) {
-    const latestPct = ((latestVal - scaleMin) / span) * 100;
+  if (latestVal != null) {
+    const latestPct = ((latestVal - scale.min) / scale.span) * 100;
     latestLineHtml = `<div class="dist-latest-line" style="left:${latestPct.toFixed(2)}%"><span class="dist-latest-tag">現在値</span></div>`;
   }
 
-  let medianDiffHtml = "—";
+  let medianLineHtml = "";
+  if (median != null) {
+    const medPct = ((median - scale.min) / scale.span) * 100;
+    medianLineHtml = `<div class="dist-median-line" style="left:${medPct.toFixed(2)}%" title="中央値: ${formatNumber(median, meta.decimals)}"></div>`;
+  }
+
+  let medianDiffHtml = "";
   if (median != null && latestVal != null) {
     const diff = ((median - latestVal) / latestVal) * 100;
     const sign = diff > 0 ? "+" : "";
-    medianDiffHtml = `${sign}${diff.toFixed(1)}%`;
+    medianDiffHtml = `中央値まで ${sign}${diff.toFixed(1)}%`;
   }
 
   return `
@@ -166,21 +188,21 @@ function renderSummaryCard(ind) {
         <h2 class="summary-title">${escapeHtml(meta.label)}</h2>
         <span class="summary-count">予想 ${list.length}件（数値 ${numericItems.length}件）</span>
       </div>
-      <div class="summary-metrics">
-        <div class="metric-main">
-          <span class="metric-label">中央値</span>
-          <span class="metric-value">${formatNumber(median, meta.decimals)}<span class="metric-unit">${escapeHtml(meta.unit)}</span></span>
+      <div class="summary-kpi-grid">
+        <div class="kpi-box kpi-primary">
+          <span class="kpi-label">予想中央値</span>
+          <div class="kpi-value">${formatNumber(median, meta.decimals)}<span class="kpi-unit">${escapeHtml(meta.unit)}</span></div>
+          ${medianDiffHtml ? `<span class="kpi-note">${escapeHtml(medianDiffHtml)}</span>` : ""}
         </div>
-        <div class="metric-sub-group">
-          <div class="metric-sub">
-            <span class="metric-label">最小 〜 最大</span>
-            <span class="metric-sub-val">${minVal != null ? `${formatNumber(minVal, meta.decimals)} 〜 ${formatNumber(maxVal, meta.decimals)}` : "—"}</span>
-          </div>
-          <div class="metric-sub">
-            <span class="metric-label">最新値（乖離）</span>
-            <span class="metric-sub-val">${latestVal != null ? `${formatNumber(latestVal, meta.decimals)} (${medianDiffHtml})` : "未取得"}</span>
-            <span class="metric-sub-note">${latestVal != null ? `${escapeHtml(latestObj.as_of)} / ${escapeHtml(latestObj.source)}` : escapeHtml(latestObj?.source || "手動更新枠")}</span>
-          </div>
+        <div class="kpi-box">
+          <span class="kpi-label">最小 〜 最大</span>
+          <div class="kpi-sub-val">${minVal != null ? `${formatNumber(minVal, meta.decimals)} 〜 ${formatNumber(maxVal, meta.decimals)}` : "—"}</div>
+          <span class="kpi-note">${escapeHtml(meta.unit)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="kpi-label">最新市場値</span>
+          <div class="kpi-sub-val">${latestVal != null ? `${formatNumber(latestVal, meta.decimals)} ${escapeHtml(meta.unit)}` : "未取得"}</div>
+          <span class="kpi-note">${latestVal != null ? `${escapeHtml(latestObj.as_of)}` : "手動更新枠"}</span>
         </div>
       </div>
       ${
@@ -188,21 +210,22 @@ function renderSummaryCard(ind) {
           ? `
         <div class="dist-wrap">
           <div class="dist-header">
-            <span>予想分布（ドットをクリックで詳細）</span>
+            <span>予想分布（破線=中央値 / 青線=現在値）</span>
             <div class="dist-legend">
-              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bull)"></i>強気</span>
-              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-neutral)"></i>中立</span>
-              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bear)"></i>慎重</span>
+              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bull-bar)"></i>強気</span>
+              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-neutral-bar)"></i>中立</span>
+              <span class="legend-item"><i class="legend-dot" style="background:var(--stance-bear-bar)"></i>慎重</span>
             </div>
           </div>
           <div class="dist-track">
             <div class="dist-axis"></div>
+            ${medianLineHtml}
             ${latestLineHtml}
             ${dotsHtml}
           </div>
           <div class="dist-scale">
-            <span>${formatNumber(scaleMin, meta.decimals)}${escapeHtml(meta.unit)}</span>
-            <span>${formatNumber(scaleMax, meta.decimals)}${escapeHtml(meta.unit)}</span>
+            <span>${formatNumber(scale.min, meta.decimals)}${escapeHtml(meta.unit)}</span>
+            <span>${formatNumber(scale.max, meta.decimals)}${escapeHtml(meta.unit)}</span>
           </div>
         </div>`
           : ""
@@ -211,15 +234,16 @@ function renderSummaryCard(ind) {
   `;
 }
 
-function renderIndicatorTable(ind) {
+function renderIndicatorList(ind) {
   const meta = INDICATOR_META[ind] || { label: ind, unit: "", decimals: 0 };
   const latestObj = state.market?.[ind];
   const latestVal = latestObj?.value != null ? Number(latestObj.value) : null;
 
   const allIndList = state.forecasts.filter((f) => f.indicator === ind);
   const median = computeMedian(allIndList.map(getNumericValue).filter((v) => v != null));
+  const scale = getIndicatorScale(allIndList, latestVal);
 
-  // 暫定順位を計算（指標全体で固定ルール通り）
+  // 暫定順位を計算
   const scoredAll = allIndList
     .map((f) => ({ f, score: computeScore(f, latestVal) }))
     .filter((x) => x.score != null)
@@ -267,6 +291,9 @@ function renderIndicatorTable(ind) {
     return (a.institution || "").localeCompare(b.institution || "", "ja");
   });
 
+  const latestPct = latestVal != null ? ((latestVal - scale.min) / scale.span) * 100 : null;
+  const medianPct = median != null ? ((median - scale.min) / scale.span) * 100 : null;
+
   const rowsHtml = filtered
     .map((f) => {
       const laneKey = normalizeLane(f.lane);
@@ -275,34 +302,67 @@ function renderIndicatorTable(ind) {
       const score = computeScore(f, latestVal);
       const rank = rankMap.get(f.space_id);
 
-      let errCell = "—";
-      let errClass = "";
+      let errBadge = `<span class="row-err-badge err-none">採点待ち</span>`;
       if (score) {
         if (score.isRange && score.inRange) {
-          errCell = `レンジ内 (幅${score.widthPct.toFixed(1)}%)`;
-          errClass = "err-in";
+          errBadge = `<span class="row-err-badge err-in">レンジ内 (幅${score.widthPct.toFixed(1)}%)</span>`;
         } else {
           const sign = score.errorPct > 0 ? "+" : "";
-          errCell = `${sign}${score.errorPct.toFixed(1)}%`;
-          errClass = score.errorPct >= 0 ? "err-pos" : "err-neg";
+          const cls = score.errorPct >= 0 ? "err-pos" : "err-neg";
+          errBadge = `<span class="row-err-badge ${cls}">現在値比 ${sign}${score.errorPct.toFixed(1)}%</span>`;
         }
       }
 
+      // 横バーの計算
+      let barHtml = "";
+      if (f.range_low != null && f.range_high != null) {
+        const left = ((Number(f.range_low) - scale.min) / scale.span) * 100;
+        const width = Math.max(2, ((Number(f.range_high) - Number(f.range_low)) / scale.span) * 100);
+        barHtml = `
+          <div class="bar-track">
+            ${medianPct != null ? `<div class="bar-marker-median" style="left:${medianPct.toFixed(2)}%"></div>` : ""}
+            ${latestPct != null ? `<div class="bar-marker-latest" style="left:${latestPct.toFixed(2)}%"></div>` : ""}
+            <div class="bar-fill stance-${stance.key}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></div>
+          </div>`;
+      } else if (f.value != null) {
+        const pct = ((Number(f.value) - scale.min) / scale.span) * 100;
+        const startPct = latestPct != null ? Math.min(latestPct, pct) : 0;
+        const widthPct = latestPct != null ? Math.abs(pct - latestPct) : pct;
+        barHtml = `
+          <div class="bar-track">
+            ${medianPct != null ? `<div class="bar-marker-median" style="left:${medianPct.toFixed(2)}%"></div>` : ""}
+            ${latestPct != null ? `<div class="bar-marker-latest" style="left:${latestPct.toFixed(2)}%"></div>` : ""}
+            <div class="bar-fill stance-${stance.key}" style="left:${startPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%"></div>
+            <div class="bar-point stance-${stance.key}" style="left:${pct.toFixed(2)}%"></div>
+          </div>`;
+      }
+
+      const summaryText = f.qualitative || f.logic || "";
+
       return `
-        <tr data-space-id="${f.space_id}">
-          <td class="inst-cell">
-            ${escapeHtml(f.institution)}
-            ${f.presenter ? `<span class="presenter-sub">${escapeHtml(f.presenter)}</span>` : ""}
-          </td>
-          <td><span class="badge badge-lane-${laneKey}">${escapeHtml(laneLabel)}</span></td>
-          <td>${escapeHtml(f.target || "—")}</td>
-          <td class="num"><strong>${escapeHtml(formatForecastValue(f))}</strong></td>
-          <td><span class="badge badge-stance-${stance.key}">${escapeHtml(stance.label)}</span></td>
-          <td class="num ${errClass}">${errCell}</td>
-          <td class="num">${rank ? `${rank}位` : "—"}</td>
-          <td class="num">${escapeHtml(f.published || "—")}</td>
-          <td><button type="button" class="detail-btn" data-space-id="${f.space_id}">詳細</button></td>
-        </tr>
+        <article class="forecast-row" data-space-id="${f.space_id}" tabindex="0" role="button">
+          <div class="row-top">
+            <div class="row-inst-wrap">
+              <div class="row-inst-line">
+                ${rank ? `<span class="rank-pill ${rank <= 3 ? "rank-top" : ""}">${rank}位</span>` : ""}
+                <span class="inst-name">${escapeHtml(f.institution)}</span>
+                <span class="badge badge-lane-${laneKey}">${escapeHtml(laneLabel)}</span>
+                <span class="badge badge-stance-${stance.key}">${escapeHtml(stance.label)}</span>
+              </div>
+              <div class="row-sub-meta">
+                <span>対象: ${escapeHtml(f.target || "—")}</span>
+                ${f.presenter ? `<span>${escapeHtml(f.presenter)}</span>` : ""}
+                ${f.published ? `<span>発表: ${escapeHtml(f.published)}</span>` : ""}
+              </div>
+            </div>
+            <div class="row-val-wrap">
+              <div class="row-val-main">${escapeHtml(formatForecastValue(f))}</div>
+              ${errBadge}
+            </div>
+          </div>
+          ${barHtml}
+          ${summaryText ? `<p class="row-quote">${escapeHtml(summaryText)}</p>` : ""}
+        </article>
       `;
     })
     .join("");
@@ -317,25 +377,7 @@ function renderIndicatorTable(ind) {
       </div>
       ${
         filtered.length
-          ? `
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>機関・担当者</th>
-                <th>レーン</th>
-                <th>対象期間</th>
-                <th class="num">予想値</th>
-                <th>スタンス</th>
-                <th class="num">最新値との乖離</th>
-                <th class="num">暫定順位</th>
-                <th class="num">発表日</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>`
+          ? `<div class="forecast-list">${rowsHtml}</div>`
           : `<div class="empty-state">条件に一致する予想はありません。</div>`
       }
     </section>
@@ -349,7 +391,7 @@ function render() {
   summaryEl.innerHTML = inds.map(renderSummaryCard).join("");
 
   const tablesEl = document.getElementById("tables-container");
-  tablesEl.innerHTML = inds.map(renderIndicatorTable).join("");
+  tablesEl.innerHTML = inds.map(renderIndicatorList).join("");
 }
 
 function openModal(spaceId) {
@@ -459,7 +501,7 @@ function bindEvents() {
       openModal(dot.dataset.spaceId);
       return;
     }
-    const row = e.target.closest("tbody tr[data-space-id]");
+    const row = e.target.closest(".forecast-row[data-space-id]");
     if (row) {
       openModal(row.dataset.spaceId);
       return;
