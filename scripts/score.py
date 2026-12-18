@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Provisional / final scoring for Yooidon forecasts.
+"""Provisional / final scoring for Consensus Scorecard forecasts.
 
 Rules (fixed in advance, matching the Space):
   - Point forecast : error rate = (forecast - actual) / actual

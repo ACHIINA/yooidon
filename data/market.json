@@ -1,33 +1,33 @@
 {
   "nikkei225": {
-    "as_of": "2026-12-10",
-    "source": "FRED NIKKEI225",
-    "value": 59814.04
+    "value": 60482.35,
+    "as_of": "2026-12-18",
+    "source": "Yahoo Finance ^N225"
   },
   "sp500": {
-    "as_of": "2026-12-09",
-    "source": "FRED SP500",
-    "value": 7258.07
+    "value": 7196.6,
+    "as_of": "2026-12-17",
+    "source": "Yahoo Finance ^GSPC"
   },
   "topix": {
-    "as_of": null,
-    "source": "manual (no free official daily feed)",
-    "value": null
+    "value": 3844.38,
+    "as_of": "2026-12-18",
+    "source": "Yahoo Finance Japan 998405.T"
   },
-  "updated_at": "2026-12-11",
+  "updated_at": "2026-12-18",
   "usdjpy": {
-    "as_of": "2026-12-04",
-    "source": "FRED DEXJPUS",
-    "value": 160.55
+    "value": 161.68,
+    "as_of": "2026-12-18",
+    "source": "Yahoo Finance JPY=X"
   },
   "nasdaq_composite": {
-    "value": null,
-    "as_of": null,
-    "source": "FRED NASDAQCOM (run scripts/update_market.py)"
+    "value": 24420.18,
+    "as_of": "2026-12-17",
+    "source": "Yahoo Finance ^IXIC"
   },
   "nasdaq100": {
-    "value": null,
-    "as_of": null,
-    "source": "manual / add source"
+    "value": 27406.29,
+    "as_of": "2026-12-17",
+    "source": "Yahoo Finance ^NDX"
   }
 }

@@ -22,7 +22,7 @@ jobs:
           if git diff --quiet data/market.json; then
             echo "no change"
           else
-            git config user.name "yooidon-bot"
+            git config user.name "consensus-scorecard-bot"
             git config user.email "actions@github.com"
             git add data/market.json
             git commit -m "market update $(date -u +%F)"
